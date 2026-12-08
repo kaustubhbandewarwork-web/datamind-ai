@@ -1,0 +1,4 @@
+# System packages installed by hosts that support apt (Streamlit Community Cloud, Docker).
+# Optional OCR support for scanned PDFs: tesseract-ocr (engine) + poppler-utils (pdf2image fallback).
+tesseract-ocr
+poppler-utils
