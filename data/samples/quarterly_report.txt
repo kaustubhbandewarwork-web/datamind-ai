@@ -1,0 +1,29 @@
+Quarterly Business Review - FY2025
+=====================================
+
+Overview
+--------
+The company closed FY2025 with a total revenue of 48.2 million, which is a
+12 percent increase over the previous year. Growth was driven mainly by the
+South region, which added 6.1 million in new revenue.
+
+Regional performance
+--------------------
+North region revenue reached 12.4 million against a target of 13.0 million.
+South region exceeded its target of 15.0 million by delivering 16.8 million.
+West region delivered 14.1 million against a target of 14.5 million.
+East region remained the weakest area at 4.9 million versus a target of 5.7 million.
+
+Operational concerns
+--------------------
+Staff attrition in the East region reached 24 percent, well above the company
+average of 18 percent. Delivery delays increased by 9 percent compared with FY2024.
+
+Recommendations
+---------------
+1. Invest in the East region sales team and review compensation.
+2. Expand the South region model to other regions.
+3. Reduce delivery delays by renegotiating supplier contracts.
+
+Note: the numbers above are illustrative sample content for testing document
+analysis inside DataMind AI.
