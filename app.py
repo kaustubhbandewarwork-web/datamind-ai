@@ -18,6 +18,7 @@ from components import (
     report_view,
     settings_view,
 )
+from components.auth import require_login
 from components.sidebar import render_sidebar
 from components.state import init_state
 from components.styles import apply_styles
@@ -30,6 +31,7 @@ st.set_page_config(
 )
 
 apply_styles()
+require_login()
 init_state()
 
 PAGE_RENDERERS = {

@@ -25,6 +25,15 @@ Groq / OpenAI / Gemini key for conversational explanations.
 | **Reports** | Branded PDF with charts, multi-sheet Excel workbook, UTF-8 CSV |
 | **Documents** | Keyword search and overview for PDF / Word / TXT files |
 | **Privacy** | All maths runs locally; files are never executed; no key = no external calls |
+| **Access control** | Optional admin PIN gate (`DATAMIND_PIN`) with attempt lockout and a one-click session lock |
+
+### Admin PIN lock
+
+Set `DATAMIND_PIN` (environment variable or `.env`) and the app opens behind an unlock
+screen: only someone with the PIN can use it. Five wrong attempts trigger a 60-second
+cooldown, and the sidebar has a **Lock app** button. When `DATAMIND_PIN` is empty the gate
+is disabled (handy for local development). The PIN is never written to the repository —
+set it on the host, e.g. in Render under *Environment*.
 
 ### The most important guarantee
 

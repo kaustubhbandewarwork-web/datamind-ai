@@ -5,6 +5,7 @@ import streamlit as st
 
 from config import PROVIDER_HELP, SETTINGS
 from core.llm_provider import build_provider, provider_status
+from components.auth import get_admin_pin, lock_app
 from components.state import SAMPLE_FILES, active, load_sample, registry, reset_session
 from components.styles import hero, pill
 
@@ -33,6 +34,9 @@ LLM_MAX_TOKENS=1200
 MAX_FILE_SIZE_MB=250
 MAX_INSIGHTS=12
 AGENT_MAX_ITERATIONS=6
+
+# Admin PIN gate (empty = app opens without a PIN)
+DATAMIND_PIN=
 """
 
 
@@ -113,6 +117,24 @@ def render() -> None:
         ("OCR for scanned PDFs", "enabled" if SETTINGS.ocr_enabled else "disabled"),
     ]
     st.table({"Setting": [x[0] for x in limits], "Value": [x[1] for x in limits]})
+
+    st.markdown("### Access control")
+    if get_admin_pin():
+        st.markdown(
+            f"{pill('PIN lock enabled', 'green')} Visitors must enter the admin PIN to open this app.",
+            unsafe_allow_html=True,
+        )
+        st.caption(
+            "The PIN is read from the host environment (DATAMIND_PIN) and is never stored in the repo."
+        )
+        if st.button("🔒 Lock this session", width="stretch", on_click=lock_app):
+            pass
+    else:
+        st.markdown(
+            f"{pill('Open access', 'amber')} No admin PIN configured.",
+            unsafe_allow_html=True,
+        )
+        st.caption("Set DATAMIND_PIN on the host (or in .env locally) to require a PIN before the app opens.")
 
     st.markdown("### Sample datasets")
     cols = st.columns(len(SAMPLE_FILES))

@@ -5,6 +5,7 @@ import streamlit as st
 
 from config import SETTINGS
 from core.file_handler import FileParseError, FileValidationError
+from components.auth import get_admin_pin, lock_app
 from components.state import (
     active,
     dataset_label,
@@ -103,6 +104,9 @@ def render_sidebar() -> str:
 
         if st.button("Reset session", width="stretch", on_click=reset_session):
             pass
+
+        if get_admin_pin():
+            st.button("🔒 Lock app", width="stretch", on_click=lock_app)
 
         st.caption(f"DataMind AI v{SETTINGS.version}")
 

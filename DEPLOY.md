@@ -1,6 +1,8 @@
 # Deploying DataMind AI (free)
 
 **Live now:** <https://datamind-ai-kaustubh.onrender.com> (Render, free Docker web service).
+The app is locked behind an admin PIN (`DATAMIND_PIN`); without it the public URL shows
+only the unlock screen.
 
 > Render free instances sleep after 15 minutes without traffic; the first request afterwards
 > takes about 50 seconds. Because the service was created from the public repository URL,
