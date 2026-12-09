@@ -1,5 +1,12 @@
 # Deploying DataMind AI (free)
 
+**Live now:** <https://datamind-ai-kaustubh.onrender.com> (Render, free Docker web service).
+
+> Render free instances sleep after 15 minutes without traffic; the first request afterwards
+> takes about 50 seconds. Because the service was created from the public repository URL,
+> pushing to GitHub does **not** auto-deploy — open the Render dashboard and click
+> **Manual Deploy → Deploy latest commit** after changes.
+
 DataMind AI is a standard Streamlit app, so it runs on any host that can run Python.
 The repo is deployment-ready: `requirements.txt`, `.streamlit/config.toml`, `packages.txt`,
 `Dockerfile` and `render.yaml` are all included.

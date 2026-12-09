@@ -1,5 +1,7 @@
 # 🧠 DataMind AI — Your Intelligent Data Analyst
 
+**🌐 Live app: <https://datamind-ai-kaustubh.onrender.com>** — free tier, first load after idle can take ~50 s.
+
 Upload almost any data file and get an instant analyst: automatic profiling, data-quality
 checks, statistics, ranked insights, interactive charts, a natural-language chat analyst and
 exportable PDF / Excel / CSV reports.
