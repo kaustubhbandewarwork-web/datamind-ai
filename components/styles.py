@@ -286,7 +286,7 @@ div[data-testid="stMetric"] {
   background: linear-gradient(180deg, #ffffff 0%, #fbfcff 100%);
   border: 1px solid var(--dm-border);
   border-radius: 16px;
-  padding: 0.95rem 1.05rem 0.9rem;
+  padding: 0.9rem 0.95rem 0.85rem;
   box-shadow: var(--dm-shadow-sm);
   transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
 }
@@ -314,9 +314,19 @@ div[data-testid="stMetricLabel"] p {
 }
 div[data-testid="stMetricValue"] {
   font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
-  font-size: 1.48rem !important;
+  font-size: 1.34rem !important;
   font-weight: 800 !important;
   color: var(--dm-text) !important;
+  letter-spacing: -0.02em;
+  line-height: 1.18;
+}
+/* long values (big totals, date ranges) wrap instead of being cut off */
+div[data-testid="stMetricValue"] > div {
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  line-height: 1.18 !important;
+  word-break: keep-all;
 }
 
 /* ---------- buttons ---------- */
