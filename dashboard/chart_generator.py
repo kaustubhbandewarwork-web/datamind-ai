@@ -30,7 +30,10 @@ def _theme(fig: go.Figure, title: str = "", height: int = 380) -> go.Figure:
         colorway=PALETTE,
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+        legend=dict(
+            orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1,
+            font=dict(size=10), itemsizing="constant",
+        ),
         hoverlabel=dict(bgcolor="white", font_size=12, font_family=FONT),
     )
     fig.update_xaxes(gridcolor=GRID, zeroline=False, showline=False)
@@ -132,6 +135,7 @@ def pie_chart(ds: Dataset, names: str, values: str | None, agg: str = "sum", don
         hole=0.55 if donut else 0.0, color_discrete_sequence=PALETTE,
     )
     fig.update_traces(textposition="inside", textinfo="percent+label")
+    fig.update_layout(showlegend=False)  # slice labels already carry the names
     return _theme(fig, title or f"Share by {names}")
 
 

@@ -321,13 +321,17 @@ div[data-testid="stMetricValue"] {
   line-height: 1.18;
 }
 /* long values (big totals, date ranges) wrap instead of being cut off */
-div[data-testid="stMetricValue"] > div {
+div[data-testid="stMetricValue"],
+div[data-testid="stMetricValue"] > div,
+div[data-testid="stMetricValue"] .stMarkdownEllipsis,
+div[data-testid="stMetricValue"] p {
   white-space: normal !important;
   overflow: visible !important;
   text-overflow: clip !important;
   line-height: 1.18 !important;
-  word-break: keep-all;
+  max-width: 100% !important;
 }
+div[data-testid="stMetricValue"] p { margin: 0; overflow-wrap: anywhere; }
 
 /* ---------- buttons ---------- */
 .stButton > button,
