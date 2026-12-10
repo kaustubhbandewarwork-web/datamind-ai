@@ -5,6 +5,7 @@ import streamlit as st
 
 from config import PROVIDER_HELP, SETTINGS
 from core.llm_provider import build_provider, provider_status
+from core.file_handler import capacity_summary
 from components.auth import get_admin_pin, lock_app
 from components.state import SAMPLE_FILES, active, load_sample, registry, reset_session
 from components.styles import hero, pill
@@ -32,6 +33,7 @@ GEMINI_MODEL=gemini-2.0-flash
 LLM_TEMPERATURE=0.2
 LLM_MAX_TOKENS=1200
 MAX_FILE_SIZE_MB=250
+MAX_ROWS=500000
 MAX_INSIGHTS=12
 AGENT_MAX_ITERATIONS=6
 
@@ -105,8 +107,22 @@ def render() -> None:
     )
 
     st.markdown("### Limits")
+    cap = capacity_summary()
     limits = [
         ("Max upload size", f"{SETTINGS.max_file_size_mb} MB"),
+        ("Max rows per table", f"{SETTINGS.max_rows:,}"),
+        (
+            "Free RAM detected",
+            f"{cap['ram_mb']:,} MB" if cap["ram_mb"] else "unknown",
+        ),
+        (
+            "Safe CSV size here",
+            f"~{cap['safe_mb']['.csv']:.0f} MB",
+        ),
+        (
+            "Safe Excel size here",
+            f"~{cap['safe_mb']['.xlsx']:.0f} MB",
+        ),
         ("Allowed formats", ", ".join(SETTINGS.allowed_extensions)),
         ("Max Excel sheets", str(SETTINGS.max_sheets)),
         ("Preview rows", str(SETTINGS.preview_rows)),
@@ -117,6 +133,11 @@ def render() -> None:
         ("OCR for scanned PDFs", "enabled" if SETTINGS.ocr_enabled else "disabled"),
     ]
     st.table({"Setting": [x[0] for x in limits], "Value": [x[1] for x in limits]})
+    st.caption(
+        "Uploads that need more RAM than the host has are refused with a clear message, so "
+        "numbers are never produced from a half-loaded file. Large exports can be split by "
+        "rows or columns to fit."
+    )
 
     st.markdown("### Access control")
     if get_admin_pin():

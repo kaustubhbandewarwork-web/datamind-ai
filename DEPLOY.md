@@ -8,6 +8,12 @@ only the unlock screen.
 > takes about 50 seconds. Because the service was created from the public repository URL,
 > pushing to GitHub does **not** auto-deploy — open the Render dashboard and click
 > **Manual Deploy → Deploy latest commit** after changes.
+>
+> **Memory:** the free instance has 512 MB RAM. The app measures the free memory at runtime
+> and refuses uploads it cannot analyse in full, instead of crashing or returning partial
+> numbers. Expect a fully-analysed CSV up to roughly 20–40 MB on the free tier; larger files
+> need the Starter instance (more RAM) or a local run. The Settings page shows the exact
+> safe size detected on the live host.
 
 DataMind AI is a standard Streamlit app, so it runs on any host that can run Python.
 The repo is deployment-ready: `requirements.txt`, `.streamlit/config.toml`, `packages.txt`,

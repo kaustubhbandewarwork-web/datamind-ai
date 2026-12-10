@@ -222,6 +222,7 @@ class Dataset:
     created_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     _profiles: list[ColumnProfile] | None = field(default=None, repr=False)
     document_text: str | None = None
+    truncated: bool = False
 
     # ---- basic accessors -------------------------------------------------
     @property
@@ -323,6 +324,7 @@ def build_dataset(
     source_kind: str = "table",
     document_text: str | None = None,
     autoconvert: bool = True,
+    truncated: bool = False,
 ) -> Dataset:
     working = df.copy()
     conversions: list[str] = []
@@ -339,6 +341,7 @@ def build_dataset(
         conversions=conversions,
         warnings=list(warnings or []),
         document_text=document_text,
+        truncated=truncated,
     )
 
 

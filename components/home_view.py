@@ -4,8 +4,9 @@ from __future__ import annotations
 import streamlit as st
 
 from config import SETTINGS
+from core.file_handler import capacity_summary
 from components.state import SAMPLE_FILES, active, go_to, load_sample
-from components.styles import empty_state, hero, pill
+from components.styles import empty_state, hero, notice, pill
 
 
 def render() -> None:
@@ -78,6 +79,30 @@ def render() -> None:
                 with st.container(border=True):
                     st.markdown(f"#### {icon} {title}")
                     st.caption(text)
+
+    st.markdown("---")
+    st.markdown("### Big files (MB & GB)")
+    cap = capacity_summary()
+    ram = f"{cap['ram_mb']:,} MB" if cap["ram_mb"] else "unknown"
+    safe_csv = cap["safe_mb"][".csv"]
+    notice(
+        "How large uploads are handled",
+        "<b>File fits in memory →</b> every row is analysed (up to "
+        f"{SETTINGS.max_rows:,} rows), so the KPIs, insights and reports are exact for the "
+        "loaded data.<br>"
+        "<b>File too large for this server →</b> the upload is refused with the exact reason "
+        "instead of returning numbers from half a file. This machine reports "
+        f"<b>{ram}</b> of free RAM, so a CSV up to about <b>{safe_csv:.0f} MB</b> is safe here.<br>"
+        "<b>GB-sized files</b> need more RAM than the free cloud tier offers — split the file, "
+        "export a narrower extract (fewer columns/rows), or run DataMind AI on a bigger machine. "
+        "The app never guesses: an unsupported size is stopped, not silently sampled.",
+        variant="info",
+        icon="📦",
+    )
+    st.caption(
+        f"Hard limits · {cap['file_limit_mb']} MB per file · {SETTINGS.max_rows:,} rows per table "
+        "· CSV, XLSX, XLS, XLSM, JSON, TXT, TSV, PDF, DOCX."
+    )
 
     st.markdown("---")
     st.markdown("### How it works")

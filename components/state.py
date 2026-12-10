@@ -59,6 +59,7 @@ def ingest_loaded(loaded: LoadedFile) -> list[Dataset]:
                 filename=source.filename,
                 sheet=source.sheet,
                 warnings=list(source.warnings),
+                truncated=bool(getattr(source, "truncated", False)),
             )
         else:
             ds = build_dataset(

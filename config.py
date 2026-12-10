@@ -87,6 +87,7 @@ class Settings:
     max_sheets: int = 25
     preview_rows: int = 100
     max_chat_rows: int = 5000
+    max_rows: int = 500_000
 
     # ---- analysis ----
     max_numeric_columns_for_correlation: int = 25
@@ -162,6 +163,7 @@ def _build_settings() -> Settings:
         max_file_size_mb=_env_int("MAX_FILE_SIZE_MB", 250),
         preview_rows=_env_int("PREVIEW_ROWS", 100),
         max_chat_rows=_env_int("MAX_CHAT_ROWS", 5000),
+        max_rows=max(1_000, _env_int("MAX_ROWS", 500_000)),
         max_insights=_env_int("MAX_INSIGHTS", 12),
         max_chart_categories=_env_int("MAX_CHART_CATEGORIES", 15),
         agent_max_iterations=_env_int("AGENT_MAX_ITERATIONS", 6),

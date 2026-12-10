@@ -15,6 +15,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import os
 import re
 import unicodedata
 from dataclasses import dataclass, field
@@ -25,9 +26,28 @@ import pandas as pd
 
 from config import SETTINGS
 
-MAX_ROWS = 500_000
+MAX_ROWS = SETTINGS.max_rows
 MAX_TEXT_CHARS = 400_000
 CONTROL_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+# --- memory planning ------------------------------------------------------- #
+# Parsing is done in memory, so a file that is much larger than the free RAM of
+# the host would either crash the worker or silently produce nonsense.  We
+# estimate the peak requirement from the file size and refuse an upload that
+# cannot be analysed safely instead of returning a half-finished answer.
+MEMORY_BASE_MB = 20.0        # extra working copy on top of the parsed frame
+MEMORY_HEADROOM_MB = 50.0    # keep the process responsive while it works
+MEMORY_FACTORS = {
+    ".csv": 6.0,
+    ".tsv": 6.0,
+    ".json": 9.0,
+    ".xlsx": 16.0,
+    ".xlsm": 16.0,
+    ".xls": 16.0,
+    ".pdf": 8.0,
+    ".docx": 8.0,
+    ".txt": 5.0,
+}
 
 
 class FileValidationError(ValueError):
@@ -47,6 +67,7 @@ class TableSource:
     df: pd.DataFrame
     sheet: str | None = None
     warnings: list[str] = field(default_factory=list)
+    truncated: bool = False
 
     @property
     def kind(self) -> str:
@@ -105,6 +126,104 @@ class LoadedFile:
 # --------------------------------------------------------------------------- #
 # validation helpers
 # --------------------------------------------------------------------------- #
+def _read_int_file(path: str) -> int | None:
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return int(handle.read().strip())
+    except Exception:  # noqa: BLE001 - missing file / bad value
+        return None
+
+
+def _cgroup_memory_mb() -> float | None:
+    """Free memory inside a container cgroup (Docker / Render / Kubernetes)."""
+    limit = _read_int_file("/sys/fs/cgroup/memory.max")
+    usage = _read_int_file("/sys/fs/cgroup/memory.current")
+    if limit is None:
+        limit = _read_int_file("/sys/fs/cgroup/memory/memory.limit_in_bytes")
+        usage = _read_int_file("/sys/fs/cgroup/memory/memory.usage_in_bytes")
+    # "max" (v2) or the huge v1 sentinel both mean "unlimited".
+    if limit is None or limit <= 0 or limit >= (1 << 60):
+        return None
+    return max(0.0, (limit - (usage or 0)) / (1024 * 1024))
+
+
+def available_memory_mb() -> float | None:
+    """Best-effort free RAM of the current host, in MB (None = unknown)."""
+    cgroup = _cgroup_memory_mb()
+    if cgroup is not None:
+        return cgroup
+
+    try:  # preferred: real available memory, not total
+        import psutil  # type: ignore
+
+        return float(psutil.virtual_memory().available) / (1024 * 1024)
+    except Exception:  # noqa: BLE001 - psutil is optional
+        pass
+
+    try:  # Linux hosts always expose this
+        with open("/proc/meminfo", encoding="utf-8") as handle:
+            for line in handle:
+                if line.startswith("MemAvailable:"):
+                    return float(line.split()[1]) / 1024
+    except Exception:  # noqa: BLE001 - not Linux
+        pass
+
+    raw = os.getenv("DATAMIND_RAM_MB")
+    try:
+        return float(raw) if raw else None
+    except (TypeError, ValueError):
+        return None
+
+
+def estimate_peak_memory_mb(size_bytes: int, ext: str) -> float:
+    """Estimated *extra* RAM needed to parse a file of ``size_bytes``."""
+    size_mb = max(0.0, size_bytes) / (1024 * 1024)
+    factor = MEMORY_FACTORS.get(ext.lower(), 8.0)
+    return MEMORY_BASE_MB + size_mb * factor
+
+
+def capacity_summary() -> dict:
+    """Upload limits, plus the largest file each type can safely handle here.
+
+    Values are computed from the *available* RAM so the UI can tell the truth
+    instead of advertising a 250 MB limit on a 512 MB host.
+    """
+    limit = SETTINGS.max_file_size_mb
+    free = available_memory_mb()
+    safe: dict[str, float] = {}
+    for ext, factor in MEMORY_FACTORS.items():
+        if free is None:
+            safe[ext] = float(limit)
+            continue
+        budget = max(0.0, free - MEMORY_HEADROOM_MB - MEMORY_BASE_MB)
+        safe[ext] = round(min(float(limit), budget / factor), 1)
+    return {
+        "ram_mb": round(free) if free is not None else None,
+        "file_limit_mb": limit,
+        "safe_mb": safe,
+        "max_rows": MAX_ROWS,
+    }
+
+
+def check_memory_budget(filename: str, size_bytes: int) -> None:
+    """Reject uploads that cannot be analysed without exhausting host memory."""
+    free = available_memory_mb()
+    if free is None:
+        return
+    ext = file_extension(filename)
+    peak = estimate_peak_memory_mb(size_bytes, ext)
+    if peak <= max(0.0, free - MEMORY_HEADROOM_MB):
+        return
+    size_mb = size_bytes / (1024 * 1024)
+    raise FileValidationError(
+        f"{filename} is {size_mb:.1f} MB. Analysing it needs roughly {peak:.0f} MB of RAM, "
+        f"but this server has about {free:.0f} MB free. The upload was stopped so the result "
+        "would not be incomplete or misleading. Split the file into smaller parts, export a "
+        "narrower extract (fewer columns / rows), or run DataMind AI on a machine with more "
+        "memory."
+    )
+
+
 def file_extension(filename: str) -> str:
     return Path(filename or "").suffix.lower()
 
@@ -156,19 +275,40 @@ def sanitize_columns(columns: Iterable) -> list[str]:
     return out
 
 
-def _clean_frame(df: pd.DataFrame, max_rows: int = MAX_ROWS) -> tuple[pd.DataFrame, list[str]]:
+def _clean_frame(
+    df: pd.DataFrame,
+    max_rows: int | None = None,
+    truncated_input: bool = False,
+) -> tuple[pd.DataFrame, list[str], bool]:
+    """Clean a parsed frame and report whether only part of the file was kept."""
+    max_rows = MAX_ROWS if max_rows is None else max_rows
     warnings: list[str] = []
     if df is None or df.empty:
-        return pd.DataFrame(), warnings
+        return pd.DataFrame(), warnings, False
 
+    source_rows = len(df)
     df = df.copy()
     df.columns = sanitize_columns(df.columns)
 
+    truncated = bool(truncated_input)
     if len(df) > max_rows:
-        warnings.append(
-            f"Dataset had {len(df):,} rows; only the first {max_rows:,} were loaded."
-        )
+        truncated = True
         df = df.head(max_rows)
+
+    if truncated:
+        if truncated_input:
+            detail = (
+                f"the file is larger than the {max_rows:,}-row limit, so only the first "
+                f"{max_rows:,} rows were loaded"
+            )
+        else:
+            detail = (
+                f"the file had {source_rows:,} rows, so only the first {max_rows:,} were loaded"
+            )
+        warnings.append(
+            f"Partial analysis: {detail}. Every number on the dashboard, insights and reports "
+            "describes these loaded rows only."
+        )
 
     # Drop fully empty rows / columns which Excel files often carry over.
     empty_cols = [c for c in df.columns if df[c].isna().all()]
@@ -187,7 +327,7 @@ def _clean_frame(df: pd.DataFrame, max_rows: int = MAX_ROWS) -> tuple[pd.DataFra
                 .str.strip()
             )
             df[col] = df[col].replace({"": pd.NA})
-    return df, warnings
+    return df, warnings, truncated
 
 
 # --------------------------------------------------------------------------- #
@@ -202,6 +342,20 @@ def _decode_bytes(data: bytes) -> tuple[str, str]:
     return data.decode("utf-8", errors="replace"), "utf-8 (with replacement)"
 
 
+def _detect_encoding(data: bytes) -> tuple[str, str]:
+    """Guess the text encoding from a small prefix instead of decoding the file."""
+    if data.startswith(b"\xef\xbb\xbf"):
+        return "utf-8-sig", "utf-8-sig"
+    probe = data[:65536]
+    for enc in ("utf-8", "cp1252", "latin-1"):
+        try:
+            probe.decode(enc)
+            return enc, enc
+        except UnicodeDecodeError:
+            continue
+    return "utf-8", "utf-8 (with replacement)"
+
+
 def _sniff_delimiter(sample: str) -> str | None:
     try:
         dialect = csv.Sniffer().sniff(sample[:8192], delimiters=",;\t|")
@@ -212,37 +366,103 @@ def _sniff_delimiter(sample: str) -> str | None:
         return best if counts[best] > 0 else None
 
 
-def _read_delimited(data: bytes, filename: str) -> TableSource:
-    text, encoding = _decode_bytes(data)
-    if not text.strip():
-        raise FileParseError("The file contains no readable text.")
+def _parse_delimited(data: bytes, delimiter: str, encoding: str) -> tuple[pd.DataFrame, bool]:
+    """Read a delimited file in chunks, stopping once the row limit is reached.
 
-    sample = text[:8192]
-    delimiter = _sniff_delimiter(sample)
-    if delimiter is None:
-        # Single column file - keep it as a one column table.
-        lines = [ln for ln in text.splitlines() if ln.strip()]
-        df = pd.DataFrame({"value": lines[:MAX_ROWS]})
-        return TableSource(
-            name=Path(filename).stem,
-            filename=filename,
-            df=df,
-            warnings=[f"No delimiter detected; imported as a single text column (encoding: {encoding})."],
-        )
+    Chunking keeps peak memory close to the size of the kept rows instead of
+    materialising the whole file twice (bytes + decoded text + frame).
+    Returns ``(frame, hit_row_limit)``.
+    """
+    chunks: list[pd.DataFrame] = []
+    rows = 0
+    hit_cap = False
 
     try:
-        df = pd.read_csv(
-            io.StringIO(text),
+        reader = pd.read_csv(
+            io.BytesIO(data),
             sep=delimiter,
+            encoding=encoding,
+            engine="c",
+            on_bad_lines="skip",
+            chunksize=100_000,
+        )
+    except Exception:  # noqa: BLE001 - fall back to the tolerant engine below
+        reader = None
+
+    if reader is not None:
+        try:
+            for chunk in reader:
+                if rows >= MAX_ROWS:
+                    hit_cap = len(chunk) > 0
+                    break
+                chunks.append(chunk)
+                rows += len(chunk)
+        except Exception:  # noqa: BLE001 - malformed quoting etc.
+            chunks.clear()
+            reader = None
+        else:
+            if chunks:
+                frame = pd.concat(chunks, ignore_index=True)
+                return frame, hit_cap
+            return pd.DataFrame(), False
+
+    try:  # python engine is slower but tolerates irregular quoting
+        frame = pd.read_csv(
+            io.BytesIO(data),
+            sep=delimiter,
+            encoding=encoding,
             engine="python",
             on_bad_lines="skip",
+            nrows=MAX_ROWS,
         )
     except Exception as exc:  # noqa: BLE001
         raise FileParseError(f"Could not parse the delimited file: {exc}") from exc
+    return frame, len(frame) >= MAX_ROWS
 
-    df, warnings = _clean_frame(df)
-    warnings.append(f"Detected delimiter '{delimiter}' and encoding '{encoding}'.")
-    return TableSource(name=Path(filename).stem, filename=filename, df=df, warnings=warnings)
+
+def _read_delimited(data: bytes, filename: str) -> TableSource:
+    encoding, encoding_label = _detect_encoding(data)
+    sample = data[:65536].decode(encoding, errors="replace")
+    if not sample.strip():
+        raise FileParseError("The file contains no readable text.")
+
+    delimiter = _sniff_delimiter(sample)
+    if delimiter is None:
+        # Single column file - read line by line so a huge text file never has
+        # to be copied into one giant Python string.
+        lines: list[str] = []
+        for raw in io.BytesIO(data):
+            line = raw.decode(encoding, errors="replace").strip()
+            if line:
+                lines.append(line)
+            if len(lines) >= MAX_ROWS:
+                break
+        truncated = len(lines) >= MAX_ROWS
+        warnings = [
+            f"No delimiter detected; imported as a single text column (encoding: {encoding_label})."
+        ]
+        if truncated:
+            warnings.append(
+                f"Partial analysis: only the first {MAX_ROWS:,} lines were loaded."
+            )
+        return TableSource(
+            name=Path(filename).stem,
+            filename=filename,
+            df=pd.DataFrame({"value": lines}),
+            warnings=warnings,
+            truncated=truncated,
+        )
+
+    frame, hit_cap = _parse_delimited(data, delimiter, encoding)
+    df, warnings, truncated = _clean_frame(frame, truncated_input=hit_cap)
+    warnings.append(f"Detected delimiter '{delimiter}' and encoding '{encoding_label}'.")
+    return TableSource(
+        name=Path(filename).stem,
+        filename=filename,
+        df=df,
+        warnings=warnings,
+        truncated=truncated,
+    )
 
 
 # --------------------------------------------------------------------------- #
@@ -286,7 +506,7 @@ def _read_excel(data: bytes, filename: str) -> list[TableSource]:
             continue
         if df is None or df.empty:
             continue
-        df, warnings = _clean_frame(df)
+        df, warnings, truncated = _clean_frame(df)
         if df.empty or df.shape[1] == 0:
             continue
         sources.append(
@@ -296,6 +516,7 @@ def _read_excel(data: bytes, filename: str) -> list[TableSource]:
                 df=df,
                 sheet=sheet,
                 warnings=warnings,
+                truncated=truncated,
             )
         )
 
@@ -331,10 +552,16 @@ def _read_json(data: bytes, filename: str) -> TableSource:
     else:
         df = pd.DataFrame({"value": [payload]})
 
-    df, warnings = _clean_frame(df)
+    df, warnings, truncated = _clean_frame(df)
     if df.empty:
         raise FileParseError("The JSON file did not contain any tabular records.")
-    return TableSource(name=Path(filename).stem, filename=filename, df=df, warnings=warnings)
+    return TableSource(
+        name=Path(filename).stem,
+        filename=filename,
+        df=df,
+        warnings=warnings,
+        truncated=truncated,
+    )
 
 
 # --------------------------------------------------------------------------- #
@@ -528,7 +755,11 @@ def _read_docx(data: bytes, filename: str) -> DocumentSource:
 # plain text
 # --------------------------------------------------------------------------- #
 def _read_plain_text(data: bytes, filename: str) -> list[TableSource | DocumentSource]:
-    text, encoding = _decode_bytes(data)
+    # Only the first ~400k characters of a text document are analysable, so
+    # avoid decoding more than that on very large files.
+    limit_bytes = MAX_TEXT_CHARS * 4
+    oversized = len(data) > limit_bytes
+    text, encoding = _decode_bytes(data[:limit_bytes])
     text = sanitize_text(text)
     if not text:
         raise FileParseError("The text file is empty.")
@@ -540,13 +771,18 @@ def _read_plain_text(data: bytes, filename: str) -> list[TableSource | DocumentS
         if min(counts) >= 2 and max(counts) == min(counts):
             return [_read_delimited(data, filename)]
 
+    warnings = [f"Imported as plain text (encoding: {encoding})."]
+    if oversized:
+        warnings.append(
+            f"Only the first {MAX_TEXT_CHARS:,} characters were read from this large text file."
+        )
     return [
         DocumentSource(
             name=Path(filename).stem,
             filename=filename,
             text=text,
             pages=1,
-            warnings=[f"Imported as plain text (encoding: {encoding})."],
+            warnings=warnings,
         )
     ]
 
@@ -557,6 +793,7 @@ def _read_plain_text(data: bytes, filename: str) -> list[TableSource | DocumentS
 def load_upload(data: bytes, filename: str) -> LoadedFile:
     """Parse an uploaded file into one or more table/document sources."""
     validate_upload(filename, len(data))
+    check_memory_budget(filename, len(data))
     ext = file_extension(filename)
     loaded = LoadedFile(filename=filename)
 
@@ -570,7 +807,7 @@ def load_upload(data: bytes, filename: str) -> LoadedFile:
         doc = _read_pdf(data, filename)
         loaded.sources = [doc]
         for idx, frame in enumerate(doc.tables):
-            clean, warns = _clean_frame(frame)
+            clean, warns, truncated = _clean_frame(frame)
             if not clean.empty:
                 loaded.sources.append(
                     TableSource(
@@ -579,13 +816,14 @@ def load_upload(data: bytes, filename: str) -> LoadedFile:
                         df=clean,
                         sheet=f"table_{idx + 1}",
                         warnings=warns,
+                        truncated=truncated,
                     )
                 )
     elif ext == ".docx":
         doc = _read_docx(data, filename)
         loaded.sources = [doc]
         for idx, frame in enumerate(doc.tables):
-            clean, warns = _clean_frame(frame)
+            clean, warns, truncated = _clean_frame(frame)
             if not clean.empty:
                 loaded.sources.append(
                     TableSource(
@@ -594,6 +832,7 @@ def load_upload(data: bytes, filename: str) -> LoadedFile:
                         df=clean,
                         sheet=f"table_{idx + 1}",
                         warnings=warns,
+                        truncated=truncated,
                     )
                 )
     elif ext in {".txt"}:

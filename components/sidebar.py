@@ -4,7 +4,11 @@ from __future__ import annotations
 import streamlit as st
 
 from config import SETTINGS
-from core.file_handler import FileParseError, FileValidationError
+from core.file_handler import (
+    FileParseError,
+    FileValidationError,
+    capacity_summary,
+)
 from components.auth import get_admin_pin, lock_app
 from components.state import (
     active,
@@ -53,15 +57,31 @@ def render_sidebar() -> str:
         if uploaded:
             for item in uploaded:
                 try:
-                    added = process_upload(item)
+                    with st.spinner(f"Reading {item.name}…"):
+                        added = process_upload(item)
                     for ds in added:
                         st.success(f"Loaded **{ds.name}**", icon="✅")
+                        if ds.truncated:
+                            st.warning(
+                                f"Partial data: only the first {ds.rows:,} rows are loaded.",
+                                icon="⚠️",
+                            )
                         for warning in ds.warnings[:2]:
                             st.caption(f"⚠️ {warning}")
                 except (FileValidationError, FileParseError) as exc:
                     st.error(f"{item.name}: {exc}")
                 except Exception as exc:  # noqa: BLE001
                     st.error(f"{item.name}: could not be parsed ({exc.__class__.__name__}).")
+
+        cap = capacity_summary()
+        if cap["ram_mb"]:
+            st.caption(
+                f"Up to {cap['file_limit_mb']} MB per file · this server has "
+                f"{cap['ram_mb']} MB RAM, so a CSV up to ~{cap['safe_mb']['.csv']:.0f} MB "
+                "is analysed in full. Bigger files are refused instead of analysed wrongly."
+            )
+        else:
+            st.caption(f"Up to {cap['file_limit_mb']} MB per file · sizes above the memory limit are refused.")
 
         datasets = registry().all()
         if datasets:

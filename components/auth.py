@@ -46,8 +46,8 @@ section[data-testid="stSidebar"],
   border-radius: 20px;
   display: flex; align-items: center; justify-content: center;
   font-size: 2rem;
-  background: linear-gradient(135deg, #4f46e5 0%, #06b6d4 100%);
-  box-shadow: 0 14px 30px -14px rgba(79, 70, 229, 0.8);
+  background: linear-gradient(135deg, #4f46e5 0%, #8b5cf6 50%, #06b6d4 100%);
+  box-shadow: 0 16px 32px -14px rgba(79, 70, 229, 0.85);
 }
 .dm-lock-card h2 {
   margin: 0 0 0.4rem 0;

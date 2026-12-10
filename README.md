@@ -25,7 +25,25 @@ Groq / OpenAI / Gemini key for conversational explanations.
 | **Reports** | Branded PDF with charts, multi-sheet Excel workbook, UTF-8 CSV |
 | **Documents** | Keyword search and overview for PDF / Word / TXT files |
 | **Privacy** | All maths runs locally; files are never executed; no key = no external calls |
+| **Large files** | Chunked CSV parsing, a row cap with an explicit "partial data" banner, and a RAM-aware guard that refuses uploads it cannot analyse correctly |
 | **Access control** | Optional admin PIN gate (`DATAMIND_PIN`) with attempt lockout and a one-click session lock |
+
+### Large files (MB / GB)
+
+DataMind AI never invents numbers, so it also refuses work it cannot finish correctly:
+
+* **Fits in memory** → every row is parsed and analysed (up to `MAX_ROWS`, default
+  500,000). KPIs, insights and reports are exact for the loaded rows.
+* **Too large for the host** → the upload is rejected *before* analysis with the file size,
+  the estimated RAM requirement and the free RAM. Nothing half-parsed is ever shown.
+* **Beyond `MAX_ROWS`** → the file loads with a **partial analysis** banner that states
+  exactly how many rows were kept.
+* **GB-sized files** need more RAM than a free cloud tier provides. Split the file, export a
+  narrower extract (fewer columns/rows), or run the app locally / on a larger host.
+
+CSV/TSV files are read in 100k-row chunks, so peak memory stays close to the kept rows
+instead of duplicating the whole file. The Settings page shows the detected free RAM and
+the largest CSV/Excel file that is safe on the current host.
 
 ### Admin PIN lock
 

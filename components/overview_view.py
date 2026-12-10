@@ -7,6 +7,7 @@ import streamlit as st
 from core.analysis_engine import numeric_summary
 from core.data_processor import quality_report
 from core.insight_engine import summarize_dataset
+from config import SETTINGS
 from components.state import active
 from components.styles import empty_state, hero, pill
 
@@ -22,6 +23,14 @@ def render() -> None:
         return
 
     hero(f"Overview · {ds.name}", summarize_dataset(ds) or "Text document loaded.", tag="Dataset")
+
+    if ds.truncated:
+        st.warning(
+            f"**Partial analysis.** Only the first {ds.rows:,} rows of this file are loaded "
+            f"because it exceeds the {SETTINGS.max_rows:,}-row limit. Every metric below "
+            "describes the loaded rows — not the whole file.",
+            icon="⚠️",
+        )
 
     quality = quality_report(ds)
     missing = quality["missing"]

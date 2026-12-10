@@ -2,10 +2,10 @@
 maxUploadSize = 250
 
 [theme]
-primaryColor = "#4f46e5"
-backgroundColor = "#f8fafc"
+primaryColor = "#6366f1"
+backgroundColor = "#f5f6fb"
 secondaryBackgroundColor = "#ffffff"
-textColor = "#0f172a"
+textColor = "#0b1220"
 font = "sans serif"
 
 [browser]
