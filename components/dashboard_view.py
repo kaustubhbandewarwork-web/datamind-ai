@@ -13,7 +13,10 @@ AGGS = ["sum", "mean", "median", "count", "min", "max"]
 
 
 def _kpis(kpis: list[dict]) -> None:
-    count = 4 if len(kpis) >= 4 else max(1, len(kpis))
+    # 4 cards read best in one row; 5-6 cards get 3 per row so values are not
+    # truncated on laptop widths.
+    count = len(kpis) if len(kpis) <= 4 else 3
+    count = max(1, count)
     cols = st.columns(count)
     for idx, kpi in enumerate(kpis):
         with cols[idx % count]:
