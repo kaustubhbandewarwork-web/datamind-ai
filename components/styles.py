@@ -75,35 +75,36 @@ section[data-testid="stSidebar"] {
 section[data-testid="stSidebar"] > div { padding-top: 1rem; }
 section[data-testid="stSidebar"] .block-container { padding-top: 0.5rem; }
 
-/* navigation radio → pills */
+/* navigation radio → pills (works with old and new Streamlit DOM) */
 section[data-testid="stSidebar"] div[role="radiogroup"] {
   display: flex;
   flex-direction: column;
   gap: 0.15rem;
 }
-section[data-testid="stSidebar"] div[role="radiogroup"] > label {
+section[data-testid="stSidebar"] div[role="radiogroup"] label {
   width: 100%;
   padding: 0.5rem 0.75rem;
   border-radius: 11px;
   transition: background 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
   cursor: pointer;
 }
-/* hide the default radio dot - the pill itself shows selection */
-section[data-testid="stSidebar"] div[role="radiogroup"] > label > div:first-child {
-  display: none;
-}
-section[data-testid="stSidebar"] div[role="radiogroup"] > label:hover {
+section[data-testid="stSidebar"] div[role="radiogroup"] label:hover {
   background: rgba(99, 102, 241, 0.09);
   transform: translateX(3px);
 }
-section[data-testid="stSidebar"] div[role="radiogroup"] > label:has(input:checked) {
+section[data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked) {
   background: linear-gradient(120deg, rgba(79, 70, 229, 0.15), rgba(6, 182, 212, 0.12));
   box-shadow: inset 3px 0 0 var(--dm-primary);
   transform: none;
 }
-section[data-testid="stSidebar"] div[role="radiogroup"] > label:has(input:checked) p {
+section[data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked) p {
   color: var(--dm-deep) !important;
   font-weight: 700;
+}
+/* hide the default radio dot - the pill itself shows selection */
+section[data-testid="stSidebar"] div[role="radiogroup"] label > div:first-child:empty,
+section[data-testid="stSidebar"] div[role="radiogroup"] label > span + div > div:first-child {
+  display: none;
 }
 
 /* ---------- hero ---------- */
@@ -241,10 +242,12 @@ section[data-testid="stSidebar"] div[role="radiogroup"] > label:has(input:checke
 }
 
 /* bordered Streamlit containers behave like feature cards.
-   Streamlit 1.58 marks them with a generated class; the data-testid selector
-   covers newer releases that expose a dedicated wrapper instead. */
+   The generated classes differ between Streamlit releases, so both the
+   locally-tested and the currently deployed hashes are listed; newer releases
+   may expose a dedicated wrapper testid instead. */
 div[data-testid="stVerticalBlockBorderWrapper"],
-div[data-testid="stVerticalBlock"].st-emotion-cache-ox16rq {
+div[data-testid="stVerticalBlock"].st-emotion-cache-ox16rq,
+div[data-testid="stVerticalBlock"].st-emotion-cache-9r4bfj {
   background: #ffffff;
   border: 1px solid var(--dm-border) !important;
   border-radius: var(--dm-radius) !important;
@@ -252,7 +255,8 @@ div[data-testid="stVerticalBlock"].st-emotion-cache-ox16rq {
   transition: transform 0.28s ease, box-shadow 0.28s ease, border-color 0.28s ease;
 }
 div[data-testid="stVerticalBlockBorderWrapper"]:hover,
-div[data-testid="stVerticalBlock"].st-emotion-cache-ox16rq:hover {
+div[data-testid="stVerticalBlock"].st-emotion-cache-ox16rq:hover,
+div[data-testid="stVerticalBlock"].st-emotion-cache-9r4bfj:hover {
   transform: translateY(-4px);
   box-shadow: var(--dm-shadow-md);
   border-color: rgba(99, 102, 241, 0.4) !important;
@@ -389,25 +393,31 @@ div[data-baseweb="select"] > div:hover {
 }
 
 /* ---------- tabs ---------- */
-div[data-baseweb="tab-list"] {
+div[data-baseweb="tab-list"],
+div[role="tablist"] {
   gap: 0.3rem;
   background: #eceefa;
   padding: 0.3rem;
   border-radius: 14px;
   border-bottom: none;
 }
-button[data-baseweb="tab"] {
+button[data-baseweb="tab"],
+div[data-testid="stTab"][role="tab"] {
   border-radius: 10px;
   padding: 0.45rem 0.95rem;
+  color: #475569;
   transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
 }
-button[data-baseweb="tab"]:hover { background: rgba(99, 102, 241, 0.12); }
-button[data-baseweb="tab"][aria-selected="true"] {
+button[data-baseweb="tab"]:hover,
+div[data-testid="stTab"][role="tab"]:hover { background: rgba(99, 102, 241, 0.12); }
+button[data-baseweb="tab"][aria-selected="true"],
+div[data-testid="stTab"][role="tab"][aria-selected="true"] {
   background: #ffffff;
   color: var(--dm-deep);
   box-shadow: var(--dm-shadow-sm);
 }
-button[data-baseweb="tab"][aria-selected="true"] p { font-weight: 700; }
+button[data-baseweb="tab"][aria-selected="true"] p,
+div[data-testid="stTab"][role="tab"][aria-selected="true"] p { font-weight: 700; }
 div[data-baseweb="tab-highlight"],
 div[data-baseweb="tab-border"] { display: none; }
 
